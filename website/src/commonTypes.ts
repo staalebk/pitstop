@@ -1,6 +1,7 @@
 export enum PAGE {
   INIT,
   RACE_VIEW,
+  WAITING,
 }
 
 export type IncomingPacket = {

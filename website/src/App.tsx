@@ -5,6 +5,7 @@ import {
   MantineProvider,
   Text,
   Title,
+  Center,
 } from "@mantine/core";
 import "@mantine/core/styles.css";
 import { useState } from "react";
@@ -61,6 +62,11 @@ const App = () => {
               setConnectionState={setConnectionState}
               setTime={setTime}
             />
+          )}
+          {page === PAGE.WAITING && (
+            <Center h="100%" w="100%">
+              <Text size="xl">Waiting for car data...</Text>
+            </Center>
           )}
         </AppShell.Main>
       </AppShell>

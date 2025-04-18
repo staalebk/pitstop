@@ -1,8 +1,9 @@
+import { Select, Center, Loader } from "@mantine/core";
 import { map, pickBy, size } from "lodash-es";
 import { useEffect, useState } from "react";
 import useWebSocket, { ReadyState } from "react-use-websocket";
 import { IncomingPacket, PAGE, RaceStateType } from "../commonTypes.ts";
-import CarDisplay from "./CarDisplay.tsx";
+import CarFullscreen from "./CarFullscreen.tsx";
 
 type RaceViewProps = {
   setPage: (page: PAGE) => void;
@@ -17,6 +18,7 @@ const WS_URL =
 
 const RaceView = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
   const [raceState, setRaceState] = useState<RaceStateType>({});
+  const [selectedCarId, setSelectedCarId] = useState<string | null>(null);
 
   const { readyState } = useWebSocket(WS_URL, {
     share: true,
@@ -41,6 +43,12 @@ const RaceView = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
 
       setRaceState(newRaceState);
     },
+
+    onError: (event) => {
+      console.error("WebSocket error observed:", event);
+      setConnectionState(ReadyState.CLOSED);
+    },
+
     onClose: () => {
       setTime(null);
       setPage(PAGE.INIT);
@@ -52,14 +60,36 @@ const RaceView = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
     setConnectionState(readyState);
   }, [readyState]);
 
-  console.log("RaceState: ", raceState);
+  const carOptions = map(raceState, (carState, uuid) => ({
+    value: uuid,
+    label: `Car ${uuid}`,
+  }));
+
+  if (size(raceState) === 0) {
+    return (
+      <Center h="100%" w="100%">
+        <Loader size="xl" />
+        <div>No cars connected yet...</div>
+      </Center>
+    );
+  }
 
   return (
     <>
-      {size(raceState) === 0 && <div>No cars connected yet...</div>}
-      {map(raceState, (carState, uuid) => (
-        <CarDisplay key={uuid} id={uuid} carState={carState} />
-      ))}
+      {size(raceState) > 1 && (
+        <Select
+          data={carOptions}
+          placeholder="Select a car"
+          value={selectedCarId}
+          onChange={(value) => setSelectedCarId(value)}
+        />
+      )}
+      <CarFullscreen
+        carState={selectedCarId ? raceState[selectedCarId] : Object.values(raceState)[0]}
+        exit={() => setSelectedCarId(null)}
+        carOptions={carOptions}
+        onCarSelect={setSelectedCarId}
+      />
     </>
   );
 };
