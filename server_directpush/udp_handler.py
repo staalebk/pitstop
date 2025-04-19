@@ -4,12 +4,6 @@ import json
 from typing import Dict, List, Tuple
 from packet_parser import PacketParser, VehicleData, PacketData
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
-)
-
-
 # --- UDP Server Protocol ---
 class UDPServerProtocol(asyncio.DatagramProtocol):
     def __init__(self, handler: "UDPHandler"):
@@ -35,7 +29,9 @@ class UDPServerProtocol(asyncio.DatagramProtocol):
 
 # --- UDP Handler Class ---
 class UDPHandler:
-    def __init__(self):
+    def __init__(self, host, port):
+        self.host = host
+        self.port = port
         self.last_timestamp: Dict[Tuple[str, int], int] = (
             {}
         )  # Store last timestamp per client
@@ -48,20 +44,20 @@ class UDPHandler:
         self.websocket_server = ws_server
         logging.info("WebSocket server instance set in UDPHandler")
 
-    async def start_server(self, host="127.0.0.1", port=5005):
+    async def start_server(self):
         """Starts the UDP server."""
         loop = asyncio.get_running_loop()
-        logging.info(f"Starting UDP server on {host}:{port}")
+        logging.info(f"Starting UDP server on {self.host}:{self.port}")
         try:
             # Create the datagram endpoint and store the transport
             transport, protocol = await loop.create_datagram_endpoint(
-                lambda: UDPServerProtocol(self), local_addr=(host, port)
+                lambda: UDPServerProtocol(self), local_addr=(self.host, self.port)
             )
             self.udp_transport = transport  # Store the transport
             logging.info("UDP server running.")
             # Removed await asyncio.Future() to allow concurrent execution
         except OSError as e:
-            logging.error(f"Failed to bind UDP server to {host}:{port}: {e}")
+            logging.error(f"Failed to bind UDP server to {self.host}:{self.port}: {e}")
             raise  # Re-raise to indicate failure
         except Exception as e:
             logging.error(f"Error starting UDP server: {e}")
@@ -83,7 +79,7 @@ class UDPHandler:
             logging.warning(f"Received empty packet from {addr}")
             return
 
-        logging.debug("Received packet from {addr}")
+        logging.debug(f"Received packet from {addr}")
 
         packet_type = data[0]
         payload = data[1:]
@@ -101,8 +97,15 @@ class UDPHandler:
         """Handles authentication packets."""
         uuid = PacketParser.parse_auth_packet(payload)
         if uuid:
+            # Check if client is already authenticated
+            if addr in self.authenticated_clients:
+                logging.info(f"Client {addr} re-authenticated with UUID: {uuid}")
+            else:
+                logging.info(f"Client {addr} authenticated for the first time with UUID: {uuid}")
+            
+            # Store the UUID for this client
             self.authenticated_clients[addr] = uuid
-            logging.info(f"Client {addr} authenticated with UUID: {uuid}")
+            
             # Initialize last timestamp for this client
             self.last_timestamp[addr] = 0
         else:

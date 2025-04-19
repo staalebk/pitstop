@@ -14,7 +14,7 @@ class CarSimulator:
 
     def __init__(
         self,
-        server_ip: str = "127.0.0.1",
+        server_ip: str = "192.168.1.110",
         server_port: int = 5005,
         uuid_seed: Optional[str] = None,
     ):
@@ -35,28 +35,38 @@ class CarSimulator:
         # Circuit parameters (simple oval track)
         self.track_points = self._generate_track()
         self.current_point_index = 0
+        self.next_point_index = 1
+        self.segment_length = 0  # Length of current track segment in meters
+        self.total_track_length = self._calculate_track_length()
+        self.track_position = 0  # Position on track (0 to total_track_length)
 
-        # Car physics constants
-        self.MAX_SPEED = 180.0  # km/h
-        self.MAX_RPM = 6800  # max engine RPM
-        self.MAX_ACCELERATION = 8.0  # m/s^2
-        self.MAX_DECELERATION = 12.0  # m/s^2
-        self.MAX_CORNERING_SPEED_FACTOR = 0.4  # Speed multiplier for sharpest turns
-        self.LOOK_AHEAD_POINTS = 5  # Number of points to look ahead for turns
-        self.CORNER_ANGLE_THRESHOLD_SHARP = 45  # Degrees - sharp turn threshold
-        self.CORNER_ANGLE_THRESHOLD_MODERATE = 20  # Degrees - moderate turn threshold
-        self.SPEED_SMOOTHING = 0.1  # Speed change smoothing factor (0-1)
-        self.BRAKE_RESPONSE_RATE = 0.2  # Brake change rate (0-1)
-        self.ACCELERATOR_RESPONSE_RATE = 0.15  # Accelerator change rate (0-1)
-        self.DISTANCE_BETWEEN_POINTS = 10.0  # Approximate meters between track points
+        # Car physics constants - more refined for realistic behavior
+        self.MAX_SPEED = 220.0  # km/h
+        self.MAX_RPM = 8500  # max engine RPM
+        self.IDLE_RPM = 800  # idle RPM
+        self.MAX_ACCELERATION = 6.0  # m/s^2 - realistic car acceleration
+        self.MAX_DECELERATION = 10.0  # m/s^2 - realistic braking deceleration
+        self.DRAG_COEFFICIENT = 0.3  # Air resistance factor
+        self.ROLLING_RESISTANCE = 0.015  # Rolling resistance coefficient
+        self.MASS = 1200  # kg - car mass
+        self.GEAR_RATIOS = [3.909, 2.636, 1.791, 1.325, 1.054, 0.851]  # 6-speed gearbox
+        self.FINAL_DRIVE = 3.73  # Final drive ratio
+        self.WHEEL_RADIUS = 0.33  # meters - wheel radius
+        self.ENGINE_BRAKING = 0.5  # Engine braking coefficient
+        self.CORNERING_GRIP_FACTOR = 0.6  # Lower means more grip in corners
+        self.MAX_LATERAL_G = 1.5  # Maximum lateral G the car can handle
 
-        # Initialize physics state
+        # Initialize car state
+        self.current_gear = 1
         self.target_speed = 0.0  # Target speed based on upcoming corners
-        self.current_acceleration = 0.0  # Current acceleration/deceleration in m/s^2
         self.speed_ms = 0.0  # Speed in meters per second
+        self.throttle_input = 0.0  # 0.0 to 1.0
+        self.brake_input = 0.0  # 0.0 to 1.0
+        self.steering_angle = 0.0  # degrees
         self.distance_along_segment = 0.0  # Distance traveled along current segment
+        self.lateral_g = 0.0  # Current lateral G force
 
-        # Car state
+        # Car state for telemetry
         self.timestamp = int(time.time() * 1000000)  # Current timestamp in microseconds
         self.speed = 0.0  # km/h
         self.heading = 0.0  # degrees
@@ -69,7 +79,7 @@ class CarSimulator:
         self.brake = 0  # 0-100%
         self.latitude = self.track_points[0][0]  # current latitude
         self.longitude = self.track_points[0][1]  # current longitude
-        self.rpm = 0  # engine RPM
+        self.rpm = self.IDLE_RPM  # engine RPM
 
         # Historical position data (40 entries with 100ms time difference)
         self.position_history = []
@@ -168,6 +178,22 @@ class CarSimulator:
 
         return track_points
 
+    def _calculate_track_length(self) -> float:
+        """Calculate the total length of the track in meters."""
+        total_length = 0.0
+        for i in range(len(self.track_points)):
+            next_idx = (i + 1) % len(self.track_points)
+            p1 = self.track_points[i]
+            p2 = self.track_points[next_idx]
+            
+            # Calculate distance between points in meters
+            dx = (p2[1] - p1[1]) * 111000 * math.cos(math.radians((p1[0] + p2[0]) / 2))
+            dy = (p2[0] - p1[0]) * 111000
+            segment_length = math.sqrt(dx * dx + dy * dy)
+            total_length += segment_length
+            
+        return total_length
+
     def authenticate(self):
         """Send authentication packet to the server."""
         # Packet format: 0xFF (auth packet type) + 16 bytes UUID
@@ -181,176 +207,425 @@ class CarSimulator:
         # Time delta (100ms as that's our update interval)
         dt = 0.1
 
-        # Calculate the distance traveled in this time step
-        distance_traveled = self.speed_ms * dt
-
-        # Update position along track
-        self._update_position(distance_traveled)
-
-        # Look ahead for upcoming corners
-        max_safe_speed = self._calculate_safe_speed()
-
-        # Update target speed based on safe speed
-        self.target_speed = min(self.MAX_SPEED, max_safe_speed)
-
-        # Convert target_speed from km/h to m/s for calculations
-        target_speed_ms = self.target_speed / 3.6
-
-        # Determine if we need to accelerate or brake
-        speed_diff = target_speed_ms - self.speed_ms
-
-        if speed_diff > 0:
-            # Accelerate
-            self.current_acceleration = min(self.MAX_ACCELERATION, speed_diff / dt)
-            self.brake = 0
-            self.accelerator = min(
-                100, (self.current_acceleration / self.MAX_ACCELERATION) * 100
-            )
-        else:
-            # Brake
-            self.current_acceleration = max(-self.MAX_DECELERATION, speed_diff / dt)
-            self.accelerator = 0
-            self.brake = min(
-                100, (-self.current_acceleration / self.MAX_DECELERATION) * 100
-            )
-
+        # Calculate the appropriate target speed based on track curvature
+        self._calculate_target_speed()
+        
+        # Calculate appropriate throttle and brake inputs based on target speed
+        self._adjust_driver_inputs(dt)
+        
+        # Apply physics to determine acceleration based on inputs
+        acceleration = self._calculate_acceleration(dt)
+        
         # Update speed based on acceleration
-        self.speed_ms = max(0, self.speed_ms + self.current_acceleration * dt)
-
+        self.speed_ms = max(0, self.speed_ms + acceleration * dt)
+        
         # Convert m/s to km/h for the car's speed property
         self.speed = self.speed_ms * 3.6
-
-        # Update RPM based on speed (simplified model)
-        self.rpm = int((self.speed / self.MAX_SPEED) * self.MAX_RPM)
-
+        
+        # Calculate the proper gear based on speed
+        self._calculate_gear_and_rpm()
+        
+        # Calculate distance traveled in this time step
+        distance_traveled = self.speed_ms * dt
+        
+        # Update position along the track
+        self._update_position(distance_traveled)
+        
+        # Calculate current heading based on position on track
+        self._update_heading()
+        
         # Update temperatures and other state
         self._update_temperatures()
         self._update_driver_state()
-
+        
+        # Update pedal positions for telemetry
+        self.accelerator = int(self.throttle_input * 100)
+        self.brake = int(self.brake_input * 100)
+        
         # Update timestamp
         current_time_us = int(time.time() * 1000000)
         self.timestamp = current_time_us - (current_time_us % 100000)
-
+        
         # Update position history
         self.position_history.insert(0, (self.latitude, self.longitude, self.rpm))
         if len(self.position_history) > 40:
             self.position_history.pop()
 
+    def _calculate_target_speed(self):
+        """Calculate target speed based on upcoming track curvature."""
+        # Look ahead for upcoming corners to determine safe speed
+        max_curvature = 0
+        look_ahead_distance = 50 + (self.speed_ms * 3)  # Look ahead farther at higher speeds
+        
+        # Find maximum curvature in the upcoming track segment
+        cumulative_distance = 0
+        idx = self.current_point_index
+        while cumulative_distance < look_ahead_distance:
+            next_idx = (idx + 1) % len(self.track_points)
+            next_next_idx = (next_idx + 1) % len(self.track_points)
+            
+            # Get three consecutive points to calculate curvature
+            p1 = self.track_points[idx]
+            p2 = self.track_points[next_idx]
+            p3 = self.track_points[next_next_idx]
+            
+            # Convert GPS coordinates to approximate meters for better curvature calculation
+            # Calculate vectors between points in meters (approximate)
+            lat_to_meters = 111000  # 1 degree latitude ≈ 111 km
+            
+            # Calculate the longitude scaling factor based on current latitude
+            # (longitude distances vary with latitude)
+            lon_scale = math.cos(math.radians((p1[0] + p2[0]) / 2))
+            lon_to_meters = 111000 * lon_scale  # 1 degree longitude at this latitude
+            
+            # Calculate vectors in meters
+            v1_meters = (
+                (p2[0] - p1[0]) * lat_to_meters,
+                (p2[1] - p1[1]) * lon_to_meters
+            )
+            v2_meters = (
+                (p3[0] - p2[0]) * lat_to_meters,
+                (p3[1] - p2[1]) * lon_to_meters
+            )
+            
+            # Calculate angle between vectors
+            dot_product = v1_meters[0] * v2_meters[0] + v1_meters[1] * v2_meters[1]
+            v1_mag = math.sqrt(v1_meters[0]**2 + v1_meters[1]**2)
+            v2_mag = math.sqrt(v2_meters[0]**2 + v2_meters[1]**2)
+            
+            if v1_mag > 0.1 and v2_mag > 0.1:  # Avoid very small segments
+                cos_angle = max(-1, min(1, dot_product / (v1_mag * v2_mag)))
+                angle = math.acos(cos_angle)
+                
+                # Curvature is approximately 1/radius = angle/arc_length
+                segment_length = (v1_mag + v2_mag) / 2
+                if segment_length > 0:
+                    # A more accurate curvature calculation
+                    curvature = angle / segment_length
+                    max_curvature = max(max_curvature, curvature)
+            
+            # Add distance to next point
+            dx = (p2[1] - p1[1]) * lon_to_meters
+            dy = (p2[0] - p1[0]) * lat_to_meters
+            segment_length = math.sqrt(dx * dx + dy * dy)
+            cumulative_distance += segment_length
+            
+            idx = next_idx
+        
+        # Calculate safe speed based on curvature
+        # v^2 = a * r where a is lateral acceleration and r is radius (1/curvature)
+        if max_curvature > 0.001:  # Avoid division by zero
+            # Calculate radius from curvature
+            radius = 1 / max_curvature
+            # Calculate safe speed where lateral acceleration = MAX_LATERAL_G * g
+            safe_speed_ms = math.sqrt(self.MAX_LATERAL_G * 9.81 * radius * self.CORNERING_GRIP_FACTOR)
+            safe_speed_kmh = safe_speed_ms * 3.6
+            self.target_speed = min(self.MAX_SPEED, safe_speed_kmh)
+        else:
+            # On a straight, gradually increase target speed to maximum
+            self.target_speed = min(self.target_speed + 5, self.MAX_SPEED)
+
+        # Debug output to monitor curvature and speed calculations
+        print(f"Speed: {self.speed:.1f} km/h, Target: {self.target_speed:.1f} km/h, Curvature: {max_curvature:.6f}, Throttle: {self.throttle_input:.2f}")
+
+    def _adjust_driver_inputs(self, dt):
+        """Simulate driver inputs (throttle/brake) based on target speed."""
+        # Convert target speed to m/s for calculations
+        target_speed_ms = self.target_speed / 3.6
+        
+        # Calculate speed difference
+        speed_diff = target_speed_ms - self.speed_ms
+        
+        # Significantly increase response factor for more realistic driver inputs
+        # Real drivers can go from 0 to full throttle in a fraction of a second
+        response_factor = 0.8  # Much faster response (was 0.15)
+        
+        # Adjust throttle and brake based on speed difference
+        if speed_diff > 0:
+            # Need to accelerate - much more aggressive throttle application
+            # Apply more throttle when we're further from target speed
+            throttle_aggression = min(1.0, abs(speed_diff) / 5) * response_factor
+            self.throttle_input = min(1.0, self.throttle_input + throttle_aggression)
+            
+            # Release brake much faster
+            self.brake_input = max(0.0, self.brake_input - 8 * response_factor * dt)
+        else:
+            # Need to slow down - much quicker brake application
+            # Braking force should be proportional to how much we're over the target speed
+            brake_needed = min(1.0, abs(speed_diff) / 5)  # More aggressive braking
+            brake_aggression = brake_needed * response_factor
+            
+            # Release throttle almost immediately when braking needed
+            self.throttle_input = max(0.0, self.throttle_input - 10 * response_factor * dt)
+            
+            # Apply brakes much more quickly
+            self.brake_input = min(1.0, self.brake_input + brake_aggression)
+            
+        # Simulate "pedal dance" - occasional quick throttle adjustments for track position
+        if random.random() < 0.02 and self.speed > 20:
+            # Slight throttle adjustments while cornering
+            self.throttle_input += random.uniform(-0.08, 0.08)
+            self.throttle_input = max(0.0, min(1.0, self.throttle_input))
+
+    def _calculate_acceleration(self, dt):
+        """Calculate acceleration based on physics and driver inputs."""
+        # Engine force
+        max_engine_force = self.MAX_ACCELERATION * self.MASS  # Maximum possible engine force
+        engine_force = max_engine_force * self.throttle_input
+        
+        # Braking force
+        max_brake_force = self.MAX_DECELERATION * self.MASS  # Maximum possible brake force
+        brake_force = max_brake_force * self.brake_input
+        
+        # Air resistance (drag) - increases with the square of speed
+        drag_force = 0.5 * self.DRAG_COEFFICIENT * self.speed_ms * self.speed_ms
+        
+        # Rolling resistance
+        rolling_resistance = self.ROLLING_RESISTANCE * self.MASS * 9.81  # g = 9.81 m/s²
+        
+        # Engine braking when throttle is released
+        engine_braking_force = 0
+        if self.throttle_input < 0.1:
+            engine_braking_force = self.ENGINE_BRAKING * self.MASS * (self.speed_ms / self.MAX_SPEED * 3.6)
+        
+        # Calculate net force
+        net_force = engine_force - brake_force - drag_force - rolling_resistance - engine_braking_force
+        
+        # F = ma, so a = F/m
+        acceleration = net_force / self.MASS
+        
+        return acceleration
+
+    def _calculate_gear_and_rpm(self):
+        """Calculate the appropriate gear and RPM based on speed."""
+        # For each gear, calculate what the RPM would be
+        rpm_per_gear = []
+        
+        for gear_ratio in self.GEAR_RATIOS:
+            # RPM calculation: speed (m/s) → wheel rotation (rad/s) → engine rotation with gear ratio
+            wheel_rps = self.speed_ms / self.WHEEL_RADIUS  # Radians per second
+            wheel_rpm = wheel_rps * 60 / (2 * math.pi)  # Convert to RPM
+            engine_rpm = wheel_rpm * gear_ratio * self.FINAL_DRIVE
+            rpm_per_gear.append(max(self.IDLE_RPM, engine_rpm))
+        
+        # Find the optimal gear that keeps RPM in good range (2000-7000)
+        optimal_gear = 1
+        for i, rpm in enumerate(rpm_per_gear, 1):
+            if self.IDLE_RPM < rpm < self.MAX_RPM * 0.85:
+                optimal_gear = i
+                # Don't upshift too early
+                if i > self.current_gear and rpm < 3500:
+                    optimal_gear = self.current_gear
+                    break
+                
+        # Don't shift too frequently - simple hysteresis
+        if self.speed_ms > 1:  # Only shift when moving
+            if optimal_gear > self.current_gear:
+                # Upshift
+                if self.rpm > 6500:
+                    self.current_gear = optimal_gear
+            elif optimal_gear < self.current_gear:
+                # Downshift
+                if self.rpm < 2000:
+                    self.current_gear = optimal_gear
+        else:
+            self.current_gear = 1  # First gear when almost stopped
+        
+        # Calculate actual RPM based on current gear
+        if self.speed_ms < 0.5:
+            # Engine idle when nearly stopped
+            self.rpm = self.IDLE_RPM + random.randint(-50, 50)
+        else:
+            # Calculate RPM based on current gear
+            current_gear_ratio = self.GEAR_RATIOS[self.current_gear - 1]
+            wheel_rps = self.speed_ms / self.WHEEL_RADIUS
+            wheel_rpm = wheel_rps * 60 / (2 * math.pi)
+            self.rpm = max(self.IDLE_RPM, int(wheel_rpm * current_gear_ratio * self.FINAL_DRIVE))
+
     def _update_position(self, distance_traveled):
         """Update car position based on distance traveled."""
-        while distance_traveled > 0:
-            next_point_index = (self.current_point_index + 1) % len(self.track_points)
-            next_point = self.track_points[next_point_index]
-            current_point = self.track_points[self.current_point_index]
-
-            # Calculate distance to next point
-            dx = next_point[1] - current_point[1]
-            dy = next_point[0] - current_point[0]
-            segment_length = (
-                math.sqrt(dx * dx + dy * dy) * 111000
-            )  # Convert to meters (approximate)
-
-            remaining_segment = segment_length - self.distance_along_segment
-
-            if distance_traveled >= remaining_segment:
-                # Move to next point
-                self.current_point_index = next_point_index
-                distance_traveled -= remaining_segment
-                self.distance_along_segment = 0
-
-                # Update heading
-                self.heading = self._get_heading_at_index(self.current_point_index)
+        remaining_distance = distance_traveled
+        
+        while remaining_distance > 0 and len(self.track_points) > 1:
+            # Get current and next point
+            p1 = self.track_points[self.current_point_index]
+            p2 = self.track_points[(self.current_point_index + 1) % len(self.track_points)]
+            
+            # Calculate the length of this segment
+            dx = (p2[1] - p1[1]) * 111000 * math.cos(math.radians((p1[0] + p2[0]) / 2))
+            dy = (p2[0] - p1[0]) * 111000
+            segment_length = math.sqrt(dx * dx + dy * dy)
+            
+            # How much of this segment remains to be traveled
+            segment_remaining = segment_length - self.distance_along_segment
+            
+            if remaining_distance < segment_remaining:
+                # We stay on this segment
+                self.distance_along_segment += remaining_distance
+                
+                # Calculate new position by interpolation
+                fraction = self.distance_along_segment / segment_length
+                self.latitude = p1[0] + (p2[0] - p1[0]) * fraction
+                self.longitude = p1[1] + (p2[1] - p1[1]) * fraction
+                
+                # Update track position
+                self.track_position += remaining_distance
+                if self.track_position > self.total_track_length:
+                    self.track_position -= self.total_track_length
+                
+                remaining_distance = 0
             else:
-                # Partial movement along segment
-                fraction = (
-                    self.distance_along_segment + distance_traveled
-                ) / segment_length
-                self.latitude = current_point[0] + dy * fraction
-                self.longitude = current_point[1] + dx * fraction
-                self.distance_along_segment += distance_traveled
-                distance_traveled = 0
+                # Move to next segment
+                remaining_distance -= segment_remaining
+                self.current_point_index = (self.current_point_index + 1) % len(self.track_points)
+                self.distance_along_segment = 0
+                
+                # Update track position
+                self.track_position += segment_remaining
+                if self.track_position > self.total_track_length:
+                    self.track_position -= self.total_track_length
+                
+                # Set position to the next point
+                self.latitude = self.track_points[self.current_point_index][0]
+                self.longitude = self.track_points[self.current_point_index][1]
 
-    def _calculate_safe_speed(self):
-        """Calculate safe speed based on upcoming track curvature."""
-        max_angle_change = 0
-        total_angle_change = 0
-
-        # Look ahead several points to anticipate corners
-        for i in range(self.LOOK_AHEAD_POINTS):
-            idx = (self.current_point_index + i) % len(self.track_points)
-            next_idx = (idx + 1) % len(self.track_points)
-            angle_change = abs(
-                self._get_heading_at_index(next_idx) - self._get_heading_at_index(idx)
-            )
-
-            # Normalize angle change to be between 0 and 180 degrees
-            if angle_change > 180:
-                angle_change = 360 - angle_change
-
-            # Weight closer corners more heavily
-            weighted_change = angle_change * (1.0 - (i / self.LOOK_AHEAD_POINTS) * 0.5)
-            max_angle_change = max(max_angle_change, weighted_change)
-            total_angle_change += weighted_change
-
-        # Calculate safe speed based on maximum angle change
-        if max_angle_change > self.CORNER_ANGLE_THRESHOLD_SHARP:
-            safe_speed = self.MAX_SPEED * self.MAX_CORNERING_SPEED_FACTOR
-        elif max_angle_change > self.CORNER_ANGLE_THRESHOLD_MODERATE:
-            # Linear interpolation between moderate and sharp corner speeds
-            factor = (max_angle_change - self.CORNER_ANGLE_THRESHOLD_MODERATE) / (
-                self.CORNER_ANGLE_THRESHOLD_SHARP - self.CORNER_ANGLE_THRESHOLD_MODERATE
-            )
-            speed_factor = self.MAX_CORNERING_SPEED_FACTOR + (
-                1 - self.MAX_CORNERING_SPEED_FACTOR
-            ) * (1 - factor)
-            safe_speed = self.MAX_SPEED * speed_factor
-        else:
-            # On straighter sections, allow full speed
-            safe_speed = self.MAX_SPEED
-
-        return safe_speed
+    def _update_heading(self):
+        """Calculate the current heading based on position on track."""
+        # Get current and next point
+        p1 = self.track_points[self.current_point_index]
+        p2 = self.track_points[(self.current_point_index + 1) % len(self.track_points)]
+        
+        # Calculate direction vector between points
+        dx = p2[1] - p1[1]
+        dy = p2[0] - p1[0]
+        
+        # Calculate heading in degrees (0 = north, 90 = east)
+        # The correct formula for heading from lat/lon differences
+        heading_rad = math.atan2(dx, dy)  # Note the order is dx, dy for correct orientation
+        self.heading = (math.degrees(heading_rad) + 360) % 360  # Convert to degrees and ensure 0-360 range
+        
+        # Calculate vehicle dynamics parameters
+        if self.speed_ms > 1:  # Only when moving
+            # Curvature approximation
+            next_next_idx = (self.current_point_index + 2) % len(self.track_points)
+            p3 = self.track_points[next_next_idx]
+            
+            # Calculate vectors between points
+            v1 = (p2[0] - p1[0], p2[1] - p1[1])
+            v2 = (p3[0] - p2[0], p3[1] - p2[1])
+            
+            # Calculate track radius
+            dot_product = v1[0] * v2[0] + v1[1] * v2[1]
+            v1_mag = math.sqrt(v1[0] * v1[0] + v1[1] * v1[1])
+            v2_mag = math.sqrt(v2[0] * v2[0] + v2[1] * v2[1])
+            
+            if v1_mag > 0 and v2_mag > 0:
+                cos_angle = max(-1, min(1, dot_product / (v1_mag * v2_mag)))
+                angle = math.acos(cos_angle)
+                
+                if angle > 0.001:  # Avoid division by zero
+                    # Simple curvature approximation
+                    avg_segment_length = (v1_mag + v2_mag) / 2 * 111000
+                    radius = avg_segment_length / angle
+                    
+                    # Calculate lateral G force: v²/r
+                    self.lateral_g = (self.speed_ms ** 2) / radius / 9.81 if radius > 0 else 0
+                else:
+                    self.lateral_g = 0
+            else:
+                self.lateral_g = 0
 
     def _update_temperatures(self):
         """Update various temperature values based on car state."""
-        # Update brake temperatures
+        # Update brake temperatures - brake temps rise faster with higher speed and brake input
+        base_temp = 60  # minimum brake temp (ambient)
+        max_temp = 800  # maximum brake temperature
+        
         for i in range(16):
-            if self.brake > 20:
+            # Calculate brake heating based on brake input, speed and some variation between discs
+            disc_variation = 1 + (i % 4) * 0.1  # Front discs typically get hotter than rears
+            
+            if self.brake_input > 0.1:
+                # Brake heating rate depends on speed and brake input
+                # Increased heating rate for more dynamic temperature changes
+                heating_rate = self.brake_input * (self.speed_ms / 20) * disc_variation * 1.5
+                # Add more randomness between brake positions
+                random_factor = random.uniform(0.7, 1.3)
                 self.brake_temps[i] = min(
-                    self.brake_temps[i] + random.uniform(0.1, 0.5) * (self.brake / 100),
-                    800,
+                    self.brake_temps[i] + heating_rate * random_factor,
+                    max_temp
                 )
             else:
+                # Brake cooling depends on speed (faster airflow = faster cooling)
+                # Increased cooling rate for more dynamic temperature changes
+                cooling_rate = 1.0 + (self.speed_ms / 30)  # Faster cooling at higher speeds
+                # Add more randomness between brake positions
+                random_factor = random.uniform(0.7, 1.3)
                 self.brake_temps[i] = max(
-                    self.brake_temps[i] - random.uniform(0.1, 0.3), 60
+                    self.brake_temps[i] - cooling_rate * random_factor,
+                    base_temp + random.uniform(-8, 8)  # More random ambient temp variation
                 )
 
-        # Engine temperatures increase with RPM
+        # Engine temperatures increase with RPM and throttle input
         rpm_factor = self.rpm / self.MAX_RPM
-        self.coolant_temp = min(85 + int(rpm_factor * 15) + random.randint(-2, 2), 110)
-        self.oil_temp = min(90 + int(rpm_factor * 20) + random.randint(-2, 2), 120)
+        throttle_factor = self.throttle_input
+        
+        # Coolant temperature simulation with more dynamic changes
+        target_coolant = 85 + (25 * rpm_factor * throttle_factor)  # Increased range
+        # Temperature changes more rapidly
+        if self.coolant_temp < target_coolant:
+            self.coolant_temp = min(self.coolant_temp + 1.2, target_coolant)
+        else:
+            self.coolant_temp = max(self.coolant_temp - 0.8, target_coolant)
+        # Add more randomness
+        self.coolant_temp += random.uniform(-1.0, 1.0)
+        # Ensure within limits and convert to integer
+        self.coolant_temp = int(max(75, min(120, self.coolant_temp)))  # Increased upper limit
+        
+        # Oil temperature simulation - follows coolant but with more thermal inertia
+        target_oil = 90 + (30 * rpm_factor * throttle_factor)  # Increased range
+        # Oil changes temperature more dynamically now
+        if self.oil_temp < target_oil:
+            self.oil_temp = min(self.oil_temp + 0.8, target_oil)
+        else:
+            self.oil_temp = max(self.oil_temp - 0.5, target_oil)
+        # Add more randomness
+        self.oil_temp += random.uniform(-1.2, 1.2)
+        # Ensure within limits and convert to integer
+        self.oil_temp = int(max(80, min(130, self.oil_temp)))  # Increased upper limit
 
     def _update_driver_state(self):
         """Update driver-related state (heart rate, clutch, etc.)."""
-        # Heart rate increases with speed and cornering
-        speed_stress = (self.speed / self.MAX_SPEED) * 40
-        brake_stress = (self.brake / 100) * 20
-        self.heart_rate = min(80 + int(speed_stress + brake_stress), 180)
-
-        # Clutch simulation (occasional shifts)
-        if random.random() < 0.05:  # 5% chance of shifting
-            self.clutch = random.randint(50, 100)
+        # Heart rate increases with speed, braking, and lateral G forces
+        base_rate = 70  # Resting heart rate
+        speed_factor = (self.speed / self.MAX_SPEED) * 30
+        brake_factor = (self.brake_input) * 25
+        g_force_factor = self.lateral_g * 20
+        
+        # Calculate target heart rate with some randomness
+        target_hr = base_rate + speed_factor + brake_factor + g_force_factor + random.uniform(-3, 3)
+        
+        # Heart rate changes gradually (can't jump too quickly)
+        if target_hr > self.heart_rate:
+            # Heart rate rises quickly with exertion
+            self.heart_rate = min(
+                int(self.heart_rate + min(5, (target_hr - self.heart_rate) * 0.3)), 
+                180
+            )
         else:
-            self.clutch = max(self.clutch - random.randint(5, 15), 0)
+            # Heart rate falls more slowly
+            self.heart_rate = max(
+                int(self.heart_rate - min(3, (self.heart_rate - target_hr) * 0.15)),
+                int(base_rate)
+            )
 
-    def _get_heading_at_index(self, index: int) -> float:
-        """Calculate heading at a specific track index."""
-        current = self.track_points[index]
-        next_idx = (index + 1) % len(self.track_points)
-        next_point = self.track_points[next_idx]
-
-        dx = next_point[1] - current[1]
-        dy = next_point[0] - current[0]
-        return (math.degrees(math.atan2(dy, dx)) + 360) % 360
+        # Clutch simulation for gear shifts
+        if random.random() < 0.01 and self.speed > 10:  # Occasional shifts when moving
+            # Simulate quick clutch press and release when shifting
+            self.clutch = random.randint(70, 100)
+        else:
+            # Gradually release clutch
+            self.clutch = max(0, self.clutch - random.randint(5, 20))
 
     def send_telemetry(self):
         """Send telemetry data to the server."""
@@ -459,7 +734,7 @@ if __name__ == "__main__":
 
     # Set up command line argument parsing
     parser = argparse.ArgumentParser(description="Car telemetry simulator")
-    parser.add_argument("--ip", default="127.0.0.1", help="Server IP address")
+    parser.add_argument("--ip", default="192.168.1.110", help="Server IP address")
     parser.add_argument("--port", type=int, default=5005, help="Server port")
     parser.add_argument(
         "--duration", type=int, default=300, help="Simulation duration in seconds"

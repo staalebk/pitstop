@@ -22,7 +22,7 @@ class WebSocketServer:
     async def handler(self, websocket):
         """Simple handler that just adds the client to the set and removes it when disconnected.
         No longer processes incoming messages as they are not needed."""
-        logging.info(f"Client connected: {websocket.remote_address}")
+        logging.info(f"Websocket client connected: {websocket.remote_address}")
 
         self.clients.add(websocket)
         try:
@@ -33,7 +33,7 @@ class WebSocketServer:
         except websockets.exceptions.ConnectionClosedError as e:
             logging.error(f"WebSocket connection closed with error: {e}")
         finally:
-            logging.info(f"Client disconnected: {websocket.remote_address}")
+            logging.info(f"Websocket client disconnected: {websocket.remote_address}")
             self.clients.remove(websocket)
 
     async def start(self, devmode):
