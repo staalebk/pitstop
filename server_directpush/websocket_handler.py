@@ -43,7 +43,7 @@ class WebSocketServer:
                 logging.info(
                     "Starting WebSocket server in production mode, with SSL enabled"
                 )
-                cert_folder = "/etc/letsencrypt/live/pitstop.driftfun.no"
+                cert_folder = "/home/pitstop/certs"
                 ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                 cert_file = cert_folder + "/fullchain.pem"
                 key_file = cert_folder + "/privkey.pem"

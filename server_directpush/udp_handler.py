@@ -32,12 +32,11 @@ class UDPHandler:
     def __init__(self, host, port):
         self.host = host
         self.port = port
-        self.last_timestamp: Dict[Tuple[str, int], int] = (
-            {}
-        )  # Store last timestamp per client
+        self.last_timestamp: Dict[Tuple[str, int], int] = ({})
         self.authenticated_clients: Dict[Tuple[str, int], str] = {}
-        self.websocket_server = None  # Initialize websocket_server attribute
-        self.udp_transport = None  # Keep track of the UDP transport
+        self.websocket_server = None
+        self.udp_transport = None
+        self.data_packet_count = 0
 
     # Method to set WebSocket server instance
     def set_websocket_server(self, ws_server):
@@ -126,7 +125,9 @@ class UDPHandler:
         timestamp, vehicle_data = parsed_data
         self.last_timestamp[addr] = timestamp
 
-        logging.debug(f"Received Vehicle Data from {addr}: {vehicle_data}")
+        self.data_packet_count += 1
+        if self.data_packet_count % 250 == 0:
+            logging.info(f"Processed {self.data_packet_count} data packets")
 
         # --- Process or Broadcast Data ---
         # 1. Send data to the WebSocket clients
@@ -140,6 +141,4 @@ class UDPHandler:
             asyncio.create_task(self.websocket_server.broadcast(json.dumps(full_data)))
         # 2. Insert data into a database (Placeholder)
         # await self.insert_into_db(vehicle_data)
-        logging.info(
-            f"Successfully processed data packet from {addr} (UUID: {self.authenticated_clients.get(addr, 'N/A')}) with timestamp {timestamp}"
-        )
+        logging.debug(f"Successfully processed data packet from {addr} (UUID: {self.authenticated_clients.get(addr, 'N/A')}) with timestamp {timestamp}")

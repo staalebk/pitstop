@@ -5,6 +5,7 @@ import argparse
 import os
 from udp_handler import UDPHandler
 from websocket_handler import WebSocketServer
+from logging.handlers import RotatingFileHandler
 
 # Pad filenames to 20 characters for aligned output
 log_format = "%(asctime)s - %(levelname).4s - %(filename)-20s - %(message)s"
@@ -18,7 +19,7 @@ logger.setLevel(logging.DEBUG)
 os.makedirs('logs', exist_ok=True)
 
 # File handler
-file_handler = logging.FileHandler("logs/server.log", mode="w")
+file_handler = RotatingFileHandler("logs/server.log", mode="w", maxBytes=50*1024*1024, backupCount=5)
 file_handler.setLevel(logging.DEBUG)
 file_handler.setFormatter(logging.Formatter(log_format, datefmt=date_format))
 logger.addHandler(file_handler)

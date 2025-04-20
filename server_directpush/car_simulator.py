@@ -80,6 +80,15 @@ class CarSimulator:
         self.latitude = self.track_points[0][0]  # current latitude
         self.longitude = self.track_points[0][1]  # current longitude
         self.rpm = self.IDLE_RPM  # engine RPM
+        self.gforce_x = 0.0  # lateral G-force
+        self.gforce_y = 0.0  # longitudinal G-force
+        self.gforce_z = 0.0  # vertical G-force
+        self.altitude = 100.0  # altitude in meters
+        self.wheel_speed_fl = 0.0  # front left wheel speed in km/h
+        self.wheel_speed_fr = 0.0  # front right wheel speed in km/h
+        self.wheel_speed_rl = 0.0  # rear left wheel speed in km/h
+        self.wheel_speed_rr = 0.0  # rear right wheel speed in km/h
+        self.fuel_level = 50.0  # fuel level in liters
 
         # Historical position data (40 entries with 100ms time difference)
         self.position_history = []
@@ -241,6 +250,54 @@ class CarSimulator:
         # Update pedal positions for telemetry
         self.accelerator = int(self.throttle_input * 100)
         self.brake = int(self.brake_input * 100)
+        
+        # Update G-force values based on car dynamics
+        # Lateral G-force is calculated in _update_heading based on cornering
+        self.gforce_x = self.lateral_g  # Lateral G-force (side to side)
+        # Longitudinal G-force based on acceleration/deceleration
+        self.gforce_y = acceleration / 9.81  # Convert m/s² to G
+        # Vertical G-force (simplified - add some noise around 1G)
+        self.gforce_z = 1.0 + random.uniform(-0.05, 0.05)
+        
+        # Update wheel speeds - add some variation between wheels in corners
+        base_wheel_speed = self.speed
+        if abs(self.lateral_g) > 0.2:
+            # In corners, outer wheels turn faster than inner wheels
+            # Determine which side is the outside of the turn
+            turning_right = self.lateral_g < 0  # Negative G means turning right
+            
+            if turning_right:
+                # Right turn - left wheels are outer
+                self.wheel_speed_fl = base_wheel_speed * (1 + 0.03 * abs(self.lateral_g))
+                self.wheel_speed_rl = base_wheel_speed * (1 + 0.02 * abs(self.lateral_g))
+                self.wheel_speed_fr = base_wheel_speed * (1 - 0.03 * abs(self.lateral_g))
+                self.wheel_speed_rr = base_wheel_speed * (1 - 0.02 * abs(self.lateral_g))
+            else:
+                # Left turn - right wheels are outer
+                self.wheel_speed_fr = base_wheel_speed * (1 + 0.03 * abs(self.lateral_g))
+                self.wheel_speed_rr = base_wheel_speed * (1 + 0.02 * abs(self.lateral_g))
+                self.wheel_speed_fl = base_wheel_speed * (1 - 0.03 * abs(self.lateral_g))
+                self.wheel_speed_rl = base_wheel_speed * (1 - 0.02 * abs(self.lateral_g))
+        else:
+            # On straight sections, all wheels close to same speed with tiny variations
+            self.wheel_speed_fl = base_wheel_speed * random.uniform(0.995, 1.005)
+            self.wheel_speed_fr = base_wheel_speed * random.uniform(0.995, 1.005)
+            self.wheel_speed_rl = base_wheel_speed * random.uniform(0.995, 1.005)
+            self.wheel_speed_rr = base_wheel_speed * random.uniform(0.995, 1.005)
+            
+        # Update altitude based on track position - create a hilly circuit
+        # Use sine waves based on track position to create elevation changes
+        track_fraction = self.track_position / self.total_track_length
+        altitude_variation = 50 * math.sin(track_fraction * 2 * math.pi) 
+        altitude_variation += 20 * math.sin(track_fraction * 6 * math.pi)
+        self.altitude = 100.0 + altitude_variation  # Base altitude + variations
+        
+        # Update fuel level - slowly decrease fuel as we drive
+        # Higher consumption at higher RPM and throttle
+        fuel_consumption_factor = (self.rpm / self.MAX_RPM) * self.throttle_input
+        self.fuel_level -= 0.002 * fuel_consumption_factor
+        if self.fuel_level < 0:
+            self.fuel_level = 0
         
         # Update timestamp
         current_time_us = int(time.time() * 1000000)
@@ -635,22 +692,33 @@ class CarSimulator:
 
         # Packet format: 0x00 (data packet type) + payload
         # Payload format as per protocol in README.md:
-        # - 8 bytes: timestamp (big-endian long) in microseconds
-        # - 2 bytes: speed * 100 (big-endian unsigned short)
-        # - 2 bytes: heading * 100 (big-endian unsigned short)
-        # - 32 bytes: 16 brake temps, 0.1 C per bit, -100 C offset (big-endian unsigned short)
+        # - 8 bytes: timestamp (microseconds since 1970)
+        # - 2 bytes: speed * 100
+        # - 2 bytes: heading * 100
+        # - 32 bytes: 16 brake temps, 0.1 C per bit, -100 C offset
         # - 1 byte: heart rate
         # - 1 byte: coolant temp
         # - 1 byte: oil temp
-        # - 1 byte: accelerator
-        # - 1 byte: clutch
-        # - 1 byte: brake
-        # - 40 sets of positional data (each 10 bytes: lat, lon, rpm)
+        # - 1 byte: accelerator %
+        # - 1 byte: clutch %
+        # - 1 byte: brake %
+        # - 4 bytes: LAT * 6000000.0
+        # - 4 bytes: LONG * 6000000.0
+        # - 2 bytes: RPM
+        # - 2 bytes: G Force X * 1000 (signed)
+        # - 2 bytes: G Force Y * 1000 (signed)
+        # - 2 bytes: G Force Z * 1000 (signed)
+        # - 4 bytes: Altitude in mm (signed)
+        # - 2 bytes: FL Wheel speed * 100
+        # - 2 bytes: FR Wheel speed * 100
+        # - 2 bytes: RL Wheel speed * 100
+        # - 2 bytes: RR Wheel speed * 100
+        # - 2 bytes: Fuel level * 100
 
         # Pack timestamp (microseconds since 1970)
         payload = struct.pack("<q", self.timestamp)
 
-        # Pack vehicle data
+        # Pack basic vehicle data
         payload += struct.pack("<H", int(self.speed * 100))
         payload += struct.pack("<H", int(self.heading * 100))
 
@@ -661,29 +729,46 @@ class CarSimulator:
             adjusted_temp = int((temp + 100) * 10)
             payload += struct.pack("<H", adjusted_temp)
 
-        # Pack other vehicle data
-        payload += bytes(
-            [
-                self.heart_rate,
-                self.coolant_temp,
-                self.oil_temp,
-                self.accelerator,
-                self.clutch,
-                self.brake,
-            ]
-        )
+        # Pack other basic vehicle data
+        payload += bytes([
+            self.heart_rate,
+            self.coolant_temp,
+            self.oil_temp,
+            self.accelerator,
+            self.clutch,
+            self.brake,
+        ])
 
-        # Pack positional data (40 entries with 100ms time difference)
-        for lat, lon, rpm in self.position_history:
-            lat_int = int(lat * 6000000)  # Convert to integer format
-            lon_int = int(lon * 6000000)
-            payload += struct.pack("<IIH", lat_int, lon_int, rpm)
+        # Pack GPS coordinates
+        lat_int = int(self.latitude * 6000000)
+        lon_int = int(self.longitude * 6000000)
+        payload += struct.pack("<II", lat_int, lon_int)
+        
+        # Pack RPM
+        payload += struct.pack("<H", self.rpm)
+        
+        # Pack G-forces (convert float to int * 1000)
+        payload += struct.pack("<h", int(self.gforce_x * 1000))
+        payload += struct.pack("<h", int(self.gforce_y * 1000))
+        payload += struct.pack("<h", int(self.gforce_z * 1000))
+        
+        # Pack altitude (convert meters to millimeters)
+        payload += struct.pack("<i", int(self.altitude * 1000))
+        
+        # Pack wheel speeds
+        payload += struct.pack("<H", int(self.wheel_speed_fl * 100))
+        payload += struct.pack("<H", int(self.wheel_speed_fr * 100))
+        payload += struct.pack("<H", int(self.wheel_speed_rl * 100))
+        payload += struct.pack("<H", int(self.wheel_speed_rr * 100))
+        
+        # Pack fuel level
+        payload += struct.pack("<H", int(self.fuel_level * 100))
 
         # Create and send the complete packet
         packet = bytes([0x00]) + payload
         self.socket.sendto(packet, (self.server_ip, self.server_port))
 
-    def run_simulation(self, duration_seconds: int = 60, interval_ms: int = 100):
+    def run_simulation(self, duration_seconds: int = 60, interval_ms: int = 40):
         """
         Run the simulation for the specified duration, sending packets at the given interval.
 

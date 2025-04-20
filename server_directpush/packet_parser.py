@@ -18,6 +18,15 @@ class VehicleData(TypedDict):
     latitude: float
     longitude: float
     rpm: int
+    gforce_x: float
+    gforce_y: float
+    gforce_z: float
+    altitude: float
+    wheel_speed_fl: float
+    wheel_speed_fr: float
+    wheel_speed_rl: float
+    wheel_speed_rr: float
+    fuel_level: float
 
 
 class PacketData(TypedDict):
@@ -62,12 +71,34 @@ class PacketParser:
 
         Returns:
             Tuple of (timestamp, vehicle_data) if valid, None otherwise
-            Note: Only the first position and RPM data is used, the rest are discarded
         """
-        # Check minimum length (8 byte timestamp + vehicle data + at least one position)
-        # Vehicle data: 2+2+32+1+1+1+1+1+1 = 42 bytes
-        # Position data: 4+4+2 = 10 bytes
-        min_len = 8 + 42 + 10
+        # According to protocol v0, we need:
+        # - 1 byte for protocol version (not in payload)
+        # - 8 bytes for timestamp
+        # - 2 bytes for speed
+        # - 2 bytes for heading
+        # - 32 bytes for brake temps (16 locations * 2 bytes)
+        # - 1 byte for heart rate
+        # - 1 byte for coolant temp
+        # - 1 byte for oil temp
+        # - 1 byte for accelerator %
+        # - 1 byte for clutch %
+        # - 1 byte for brake %
+        # - 4 bytes for LAT
+        # - 4 bytes for LONG
+        # - 2 bytes for RPM
+        # - 2 bytes for G Force X
+        # - 2 bytes for G Force Y
+        # - 2 bytes for G Force Z
+        # - 4 bytes for Altitude
+        # - 2 bytes for FL Wheel speed
+        # - 2 bytes for FR Wheel speed
+        # - 2 bytes for RL Wheel speed
+        # - 2 bytes for RR Wheel speed
+        # - 2 bytes for Fuel level
+        # Total: 77 bytes
+
+        min_len = 77
         if len(payload) < min_len:
             logging.warning(f"Received short data packet ({len(payload)} bytes)")
             return None
@@ -83,43 +114,55 @@ class PacketParser:
                 )
                 return None
 
-            # --- Parse Vehicle Data (offset 8) ---
+            # --- Parse Vehicle Data ---
+            offset = 8  # Start after timestamp
+            
+            # Speed and heading - combined unpack
+            speed, heading = struct.unpack("<HH", payload[offset:offset+4])
+            speed /= 100.0
+            heading /= 100.0
+            offset += 4
+            
+            # Brake temperatures (16 locations)
+            brake_temps = [t * 0.1 - 100.0 for t in struct.unpack("<16H", payload[offset:offset+32])]
+            offset += 32
+            
+            # Driver and engine data - direct access for bytes
+            heart_rate, coolant_temp, oil_temp, accelerator, clutch, brake = payload[offset:offset+6]
+            offset += 6
+            
+            # GPS coordinates, RPM, and G-forces - combined unpack
+            lat_raw, lon_raw, rpm, gforce_x, gforce_y, gforce_z = struct.unpack("<IIHhhh", payload[offset:offset+16])
+            offset += 16
+            
+            # Altitude and wheel speeds - combined unpack
+            altitude, wheel_speed_fl, wheel_speed_fr, wheel_speed_rl, wheel_speed_rr, fuel_level = struct.unpack("<iHHHHH", payload[offset:offset+14])
+            
+            # Build the complete vehicle data dictionary
             vehicle_data: VehicleData = {
                 "timestamp": timestamp,
-                "speed": struct.unpack("<H", payload[8:10])[0] / 100.0,
-                "heading": struct.unpack("<H", payload[10:12])[0] / 100.0,
-                "brake_temps": [
-                    t * 0.1 - 100.0 for t in struct.unpack("<16H", payload[12:44])
-                ],
-                "heart_rate": payload[44],
-                "coolant_temp": payload[45],
-                "oil_temp": payload[46],
-                "accelerator": payload[47],
-                "clutch": payload[48],
-                "brake": payload[49],
-                # Initialize with default values
-                "latitude": 0.0,
-                "longitude": 0.0,
-                "rpm": 0,
+                "speed": speed,
+                "heading": heading,
+                "brake_temps": brake_temps,
+                "heart_rate": heart_rate,
+                "coolant_temp": coolant_temp,
+                "oil_temp": oil_temp,
+                "accelerator": accelerator,
+                "clutch": clutch,
+                "brake": brake,
+                "latitude": lat_raw / 6000000.0,
+                "longitude": lon_raw / 6000000.0,
+                "rpm": rpm,
+                "gforce_x": gforce_x / 1000.0,
+                "gforce_y": gforce_y / 1000.0,
+                "gforce_z": gforce_z / 1000.0,
+                "altitude": altitude / 1000.0,  # Convert mm to meters
+                "wheel_speed_fl": wheel_speed_fl / 100.0,
+                "wheel_speed_fr": wheel_speed_fr / 100.0,
+                "wheel_speed_rl": wheel_speed_rl / 100.0,
+                "wheel_speed_rr": wheel_speed_rr / 100.0,
+                "fuel_level": fuel_level / 100.0
             }
-
-            # --- Parse Positional Data (offset 50) ---
-            pos_data_bytes = payload[50:]
-
-            # Only process the first position data if available
-            if len(pos_data_bytes) >= 10:  # Each position record is 10 bytes
-                lat_raw, lon_raw, rpm = struct.unpack("<IIH", pos_data_bytes[:10])
-                # Add position and RPM directly to vehicle data
-                vehicle_data["latitude"] = lat_raw / 6000000.0
-                vehicle_data["longitude"] = lon_raw / 6000000.0
-                vehicle_data["rpm"] = rpm
-
-                # Log if we're discarding additional position data
-                if len(pos_data_bytes) > 10:
-                    num_discarded = (len(pos_data_bytes) - 10) // 10
-                    logging.debug(
-                        f"Discarding {num_discarded} additional position records as requested"
-                    )
 
             return timestamp, vehicle_data
 
