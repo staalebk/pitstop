@@ -64,17 +64,14 @@ const TrackMap = ({ lat, lng, heading, track }: TrackMapProps) => {
 				ref={handleContainerAvailable}
 				style={containerStyle}
 			>
-				<Alert w="100%" h={400}>
+				<Alert w="100%" h="100%">
 					Map loading...
 				</Alert>
 			</div>
 
-			<Badge color="blue" size="md" style={{ position: "absolute", top: 10, left: 10 }}>
-				Track: {track.name}
+			<Badge color="blue" size="md" style={{ position: "absolute", top: 10, left: 10 }}>Track: {track.name}</Badge>
 
-			</Badge>
-
-			<Text size="xs" color="dimmed" ta="center" mt={5}>
+			<Text size="xs" variant="dimmed" ta="center" mt={5}>
 				Track view: {track.name} (Rotation: {track.rotation}°)
 			</Text>
 		</div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import TimeSeriesChart, { DataPoint } from "./TimeSeriesChart";
 import { CarStateType } from "../commonTypes";
 
@@ -10,9 +10,6 @@ const X_AXIS_DURATION = 10 * 60 * 1000;
 
 // Maximum number of data points to store (10 minutes with a data point every second)
 const MAX_TEMP_HISTORY_POINTS = X_AXIS_DURATION / TEMP_UPDATE_INTERVAL;
-
-// Chart refresh rate (even with no new car data)
-const CHART_REFRESH_INTERVAL = 1000; // Update chart window every second
 
 interface TemperatureChartProps {
 	carState: CarStateType;
@@ -33,25 +30,29 @@ const generateInitialDataPoints = (numPoints: number): DataPoint[] => {
 const TemperatureChart = ({ carState, height }: TemperatureChartProps) => {
 	const currentCarState = useRef<CarStateType>(carState);
 	const temperatureHistory = useRef<DataPoint[]>(generateInitialDataPoints(MAX_TEMP_HISTORY_POINTS));
+	const lastRecordedTimestamp = useRef<number>(0);
+	const [, setLastUpdateTime] = useState<number>(Date.now());
+
+	currentCarState.current = carState;
 
 	// Independent timer effect to refresh chart window regardless of car data updates
 	useEffect(() => {
 		const timer = setInterval(() => {
-			const newDataPoint: DataPoint = {
+			const newDataPoint: DataPoint = (currentCarState.current.timestamp !== lastRecordedTimestamp.current) ? ({
 				timeIndex: MAX_TEMP_HISTORY_POINTS,
 				coolant: currentCarState.current.coolant_temp,
 				oil: currentCarState.current.oil_temp
-			};
+			}) : ({ timeIndex: MAX_TEMP_HISTORY_POINTS });
 
-			const movedHistory = temperatureHistory.current.map(point => ({
-				...point,
-				timeIndex: point.timeIndex--
-			}))
-				.filter(point => point.timeIndex >= 0) // Remove points that are out of the window
-				.concat([newDataPoint]); // Add the new data point at the end
+			const movedHistory = temperatureHistory.current
+				.map(point => ({ ...point, timeIndex: point.timeIndex - 1 }))
+				.filter(point => point.timeIndex >= 0)
+				.concat(newDataPoint);
 
 			temperatureHistory.current = movedHistory;
-		}, CHART_REFRESH_INTERVAL);
+			lastRecordedTimestamp.current = currentCarState.current.timestamp;
+			setLastUpdateTime(Date.now()); // Trigger re-render
+		}, TEMP_UPDATE_INTERVAL);
 
 		return () => clearInterval(timer);
 	}, []);
@@ -67,7 +68,7 @@ const TemperatureChart = ({ carState, height }: TemperatureChartProps) => {
 			color: '#3498db',
 			type: 'monotone' as const,
 			strokeWidth: 2,
-			connectNulls: true
+			connectNulls: false
 		},
 		{
 			dataKey: 'oil',
@@ -75,42 +76,26 @@ const TemperatureChart = ({ carState, height }: TemperatureChartProps) => {
 			color: '#e74c3c',
 			type: 'monotone' as const,
 			strokeWidth: 2,
-			connectNulls: true
+			connectNulls: false
 		}
 	];
 
 	// Format the time as an offset in seconds or minutes
-	const formatTimeOffset = (timestamp: number) => {
-		if (chartData.length === 0) return '';
-
-		// Get the most recent timestamp
-		const latestTimestamp = Math.ceil(Date.now() / 1000) * 1000;
-
-		// Calculate seconds difference
-		const diffInSeconds = Math.round((latestTimestamp - timestamp) / 1000);
-
-		if (diffInSeconds < 60) {
-			return `-${diffInSeconds}s`;
-		} else {
-			const minutes = Math.floor(diffInSeconds / 60);
-			const seconds = diffInSeconds % 60;
-			return seconds > 0 ? `-${minutes}m ${seconds}s` : `-${minutes}m`;
-		}
+	const formatTimeOffset = (timeIndex: number) => {
+		return `${MAX_TEMP_HISTORY_POINTS - timeIndex}s`;
 	};
 
 	return (
 		<TimeSeriesChart
 			data={chartData}
 			series={temperatureSeries}
+			xAxisKey="timeIndex"
 			height={height}
 			yAxisLabel="°C"
 			xAxisLabel="Time"
 			timeFormatter={formatTimeOffset}
-			domain={[
-				// Fixed 10-minute domain - earliest time to latest time
-				Math.min(...chartData.map(d => d.timeIndex)),
-				Math.max(...chartData.map(d => d.timeIndex))
-			]}
+			domain={[0, MAX_TEMP_HISTORY_POINTS]}
+			animationDuration={0}
 		/>
 	);
 };

@@ -1,4 +1,4 @@
-import { Center, Grid, Loader } from "@mantine/core";
+import { AspectRatio, Center, Grid, Loader } from "@mantine/core";
 import { CarStateType } from "../commonTypes.ts";
 import CarFollowingMap from "./CarFollowingMap.tsx";
 import TrackMap from "./TrackMap.tsx";
@@ -8,13 +8,7 @@ import NumericDisplay from "./NumericDisplay.tsx";
 import TemperatureChart from "./TemperatureChart.tsx";
 import { useEffect, useState } from "react";
 import { TrackData, detectTrack } from "../utils/trackData.ts";
-
-const twitchEmbedUrl = "https://player.twitch.tv/?channel=alveussanctuary&parent=" + window.location.hostname;
-
-// Custom map container style to match Twitch embed height
-const mapContainerStyle = {
-	height: "400px"
-};
+import Livestream from "./Livestream.tsx";
 
 type CarFullscreenProps = {
 	carState: CarStateType | undefined;
@@ -43,16 +37,10 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 		<Grid>
 			{/* Main content area with Twitch and Map */}
 			<Grid.Col span={{ base: 12, md: 6 }}>
-				<iframe
-					src={twitchEmbedUrl}
-					height="400"
-					width="100%"
-					allowFullScreen
-					frameBorder="0"
-				></iframe>
+				<Livestream />
 			</Grid.Col>
 			<Grid.Col span={{ base: 12, md: 6 }}>
-				<div style={mapContainerStyle}>
+				<AspectRatio ratio={16 / 9} w="100%">
 					{currentTrack ? (
 						<TrackMap
 							lat={carState.latitude}
@@ -67,7 +55,7 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 							heading={carState.heading}
 						/>
 					)}
-				</div>
+				</AspectRatio>
 			</Grid.Col>
 
 			{/* Temperature Chart */}

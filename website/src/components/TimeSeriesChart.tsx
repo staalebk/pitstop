@@ -31,6 +31,7 @@ export interface SeriesConfig {
 interface TimeSeriesChartProps {
 	data: DataPoint[];
 	series: SeriesConfig[];
+	xAxisKey: string;
 	height?: number | string;
 	width?: number | string;
 	timeFormatter?: (timestamp: number) => string;
@@ -47,6 +48,7 @@ interface TimeSeriesChartProps {
 const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
 	data,
 	series,
+	xAxisKey,
 	height = 300,
 	width = '100%',
 	timeFormatter,
@@ -64,7 +66,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
 		return (
 			<ResponsiveContainer width={width} height={height}>
 				<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: '#666' }}>
-					No temperature data available yet
+					No data available yet
 				</div>
 			</ResponsiveContainer>
 		);
@@ -80,12 +82,11 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
 				{grid && <CartesianGrid strokeDasharray="3 3" opacity={0.5} />}
 
 				<XAxis
-					dataKey="timestamp"
+					dataKey={xAxisKey}
 					name={xAxisLabel}
 					tickFormatter={timeFormatter}
 					domain={domain || ['auto', 'auto']}
-					scale="time"
-					tickCount={5}
+					tickCount={30}
 					type="number"
 					label={xAxisLabel ? { value: xAxisLabel, position: 'insideBottomRight', offset: -10 } : undefined}
 				/>

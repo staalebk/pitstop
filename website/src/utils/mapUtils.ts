@@ -62,5 +62,5 @@ export const updateCarMarkerSize = (zoomLevel: number) => {
 // Common container style for map components
 export const containerStyle = {
 	width: "100%",
-	height: "400px",
+	height: "100%",
 };

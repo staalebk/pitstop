@@ -22,7 +22,6 @@ const CarFollowingMap = ({ lat, lng, heading }: CarTrackingMapProps) => {
 		if (container && map.current === null) {
 			loadMaps(container).then(({ mapObject, markerObject }) => {
 				map.current = mapObject;
-
 				marker.current = markerObject;
 			});
 		}
