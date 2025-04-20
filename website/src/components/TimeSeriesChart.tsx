@@ -33,6 +33,7 @@ interface TimeSeriesChartProps {
 	series: SeriesConfig[];
 	xAxisKey: string;
 	height?: number | string;
+	className?: string;
 	width?: number | string;
 	timeFormatter?: (timestamp: number) => string;
 	tooltipFormatter?: Formatter<number, string>;
@@ -53,6 +54,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
 	width = '100%',
 	timeFormatter,
 	tooltipFormatter,
+	className,
 	syncId,
 	grid = true,
 	margin = { top: 10, right: 30, bottom: 30, left: 20 },
@@ -73,7 +75,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
 	}
 
 	return (
-		<ResponsiveContainer width={width} height={height}>
+		<ResponsiveContainer width={width} height={height} className={className}>
 			<LineChart
 				data={data}
 				margin={margin}

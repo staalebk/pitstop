@@ -9,6 +9,7 @@ import TemperatureChart from "./TemperatureChart.tsx";
 import { useEffect, useState } from "react";
 import { TrackData, detectTrack } from "../utils/trackData.ts";
 import Livestream from "./Livestream.tsx";
+import { useMediaQuery } from "@mantine/hooks";
 
 type CarFullscreenProps = {
 	carState: CarStateType | undefined;
@@ -24,6 +25,8 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 			setCurrentTrack(track);
 		}
 	}, [carState]);
+
+	const tempAspectRatio = useMediaQuery("(min-width: 500px)") ? 3 / 1 : 2 / 1;
 
 	if (!carState) {
 		return (
@@ -109,7 +112,7 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 						</Grid>
 					</Grid.Col>
 					<Grid.Col span={{ base: 12, md: 6 }}>
-						<AspectRatio ratio={3 / 1} w="100%">
+						<AspectRatio ratio={tempAspectRatio} w="100%">
 							<TemperatureChart carState={carState} />
 						</AspectRatio>
 					</Grid.Col>
