@@ -1,9 +1,8 @@
 import { Alert, Tooltip } from "@mantine/core";
 import { clamp } from "@mantine/hooks";
-import { SixteenNumberArray } from "../commonTypes.ts";
 
 type BrakeDisplayProps = {
-  brakeTemp: SixteenNumberArray;
+  brake_temps: number[];
 };
 
 // Function to map temperature to a color
@@ -19,8 +18,8 @@ const getTempColor = (temp: number) => {
  * Displays brake temperature for a wheel. Temperature rendered so the first temperature in array is the innermost
  * circle, and the last temperature in the array is the outermost circle.
  */
-const BrakeDisplay = ({ brakeTemp }: BrakeDisplayProps) => {
-  if (brakeTemp == null || brakeTemp.length !== 16) {
+const BrakeDisplay = ({ brake_temps }: BrakeDisplayProps) => {
+  if (brake_temps == null || brake_temps.length === 0) {
     return (
       <Alert w={200} h={200}>
         Waiting for brake data
@@ -28,14 +27,16 @@ const BrakeDisplay = ({ brakeTemp }: BrakeDisplayProps) => {
     );
   }
 
-  const maxTemp = Math.max(...brakeTemp);
+  // Use only up to 16 temperature values for display
+  const displayTemps = brake_temps.slice(0, 16);
+  const maxTemp = Math.max(...displayTemps);
 
   return (
     <div>
       <div>Brake temperature</div>
       <svg width="200" height="200">
         <Tooltip.Group openDelay={500} closeDelay={100}>
-          {brakeTemp
+          {displayTemps
             .slice()
             .reverse()
             .map((temp, index) => (
@@ -43,7 +44,7 @@ const BrakeDisplay = ({ brakeTemp }: BrakeDisplayProps) => {
                 <circle
                   cx="100" // Center the circles
                   cy="100"
-                  r={100 - index * 5} // Decrease the radius for each circle
+                  r={100 - index * (100 / displayTemps.length)} // Adjust radius scaling based on array length
                   fill={getTempColor(temp)}
                 />
               </Tooltip>

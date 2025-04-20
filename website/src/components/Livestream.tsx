@@ -4,9 +4,9 @@ import { Channel, fetchLiveStreams, LiveStream } from "../utils/youTubeUtils";
 
 // List of channels to check for livestreams
 const channels: Channel[] = [
-   { id: "UCUepnGzYn8_zNiVCHYhXJfA", name: "Team Driftfun" },
-   { id: "UCDVUJW8_XusVy4s24maWzlg", name: "STEC Racing" },
-   { id: "UCvGNmByIVMxAWS-96zZr_Jg", name: "Hillclimb TV" }
+   { id: "UCUepnGzYn8_zNiVCHYhXJfA", playlistId: "UUUepnGzYn8_zNiVCHYhXJfA", name: "Team Driftfun" },
+   { id: "UCDVUJW8_XusVy4s24maWzlg", playlistId: "UUDVUJW8_XusVy4s24maWzlg", name: "STEC Racing" },
+   { id: "UCvGNmByIVMxAWS-96zZr_Jg", playlistId: "UUvGNmByIVMxAWS-96zZr_Jg", name: "Hillclimb TV" }
 ];
 
 const Livestream = () => {
@@ -82,30 +82,32 @@ const Livestream = () => {
    const currentStream = liveStreams.length > 0 ? liveStreams[currentStreamIndex] : null;
 
    return (
-      <AspectRatio ratio={16 / 9} w="100%" style={{ position: "relative" }}>
-         {currentStream ? (
-            <>
-               <iframe
-                  width="100%"
-                  height="100%"
-                  src={`https://www.youtube.com/embed/${currentStream.videoId}?autoplay=1&mute=1`}
-                  title={currentStream.title}
-                  frameBorder="0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }}
-               />
+      <AspectRatio ratio={16 / 9}>
+         <div style={{ position: "relative", width: "100%", height: "100%" }}>
+            {currentStream ? (
+               <>
+                  <iframe
+                     width="100%"
+                     height="100%"
+                     src={`https://www.youtube.com/embed/${currentStream.videoId}?autoplay=1&mute=1`}
+                     title={currentStream.title}
+                     frameBorder="0"
+                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                     allowFullScreen
+                  />
 
-               {liveStreams.length > 1 && (
-                  <Button onClick={nextStream} style={{ position: "absolute", top: 10, right: 10, width: 175 }}>
-                     Next Stream ({currentStreamIndex + 1}/{liveStreams.length})
-                  </Button>
-               )}
-            </>
-         ) : <Alert color="red" variant="outline">No stream selected</Alert>}
+                  {liveStreams.length > 1 && (
+                     <Button onClick={nextStream} style={{ position: "absolute", top: 10, right: 10, width: 175 }}>
+                        Next Stream ({currentStreamIndex + 1}/{liveStreams.length})
+                     </Button>
+                  )}
+               </>
+            ) : <Alert color="red" variant="outline">No stream selected</Alert>}
+         </div>
       </AspectRatio>
    );
 };
+// Quota: 2100 - 15:24
 
 export default Livestream;
 

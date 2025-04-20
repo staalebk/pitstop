@@ -78,9 +78,7 @@ const RaceView = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
 	}
 
 	return (
-		<CarFullscreen
-			carState={carState}
-		/>
+		<CarFullscreen carState={carState} />
 	);
 };
 

@@ -12,7 +12,7 @@ export type IncomingPacket = {
 export type CarStateType = {
 	accelerator: number;
 	brake: number;
-	brake_temp: SixteenNumberArray;
+	brake_temps: number[]; // Changed from brake_temp: SixteenNumberArray
 	clutch: number;
 	coolant_temp: number;
 	heading: number;
@@ -22,7 +22,16 @@ export type CarStateType = {
 	oil_temp: number;
 	rpm: number;
 	speed: number;
-	timestamp: number; // Unix timestamp in microseconds
+	timestamp: number;
+	gforce_x: number;
+	gforce_y: number;
+	gforce_z: number;
+	altitude: number;
+	wheel_speed_fl: number;
+	wheel_speed_fr: number;
+	wheel_speed_rl: number;
+	wheel_speed_rr: number;
+	fuel_level: number;
 };
 
 export type SixteenNumberArray = [

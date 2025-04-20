@@ -8,7 +8,7 @@ import {
   Center,
 } from "@mantine/core";
 import "@mantine/core/styles.css";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { ReadyState } from "react-use-websocket";
 import { PAGE } from "./commonTypes.ts";
 import InitPanel from "./components/InitPanel.tsx";
@@ -23,54 +23,56 @@ const App = () => {
   );
 
   return (
-    <MantineProvider>
-      <AppShell header={{ height: 60 }} padding="md" ff="Inter">
-        <AppShell.Header>
-          <Grid justify="space-between" align="stretch">
-            <Grid.Col span="content">
-              <Title ms={10} mt={5}>
-                Pitstop Client
-              </Title>
-            </Grid.Col>
-            <Grid.Col span="content">
-              <StatusBadge connectionState={connectionState} />
-            </Grid.Col>
-          </Grid>
-        </AppShell.Header>
-        <AppShell.Footer>
-          {page === PAGE.RACE_VIEW && (
-            <Grid justify="space-between">
+    <StrictMode>
+      <MantineProvider>
+        <AppShell header={{ height: 60 }} padding="md" ff="Inter">
+          <AppShell.Header>
+            <Grid justify="space-between" align="stretch">
               <Grid.Col span="content">
-                <Text ms={10} mt={15}>
-                  {time &&
-                    `Last update: ${new Date(time).toLocaleTimeString("no-NO")}`}
-                </Text>
+                <Title ms={10} mt={5}>
+                  Pitstop Client
+                </Title>
               </Grid.Col>
               <Grid.Col span="content">
-                <Button onClick={() => setPage(PAGE.INIT)} m={10}>
-                  Disconnect
-                </Button>
+                <StatusBadge connectionState={connectionState} />
               </Grid.Col>
             </Grid>
-          )}
-        </AppShell.Footer>
-        <AppShell.Main>
-          {page === PAGE.INIT && <InitPanel setPage={setPage} />}
-          {page === PAGE.RACE_VIEW && (
-            <RaceView
-              setPage={setPage}
-              setConnectionState={setConnectionState}
-              setTime={setTime}
-            />
-          )}
-          {page === PAGE.WAITING && (
-            <Center h="100%" w="100%">
-              <Text size="xl">Waiting for car data...</Text>
-            </Center>
-          )}
-        </AppShell.Main>
-      </AppShell>
-    </MantineProvider>
+          </AppShell.Header>
+          <AppShell.Footer>
+            {page === PAGE.RACE_VIEW && (
+              <Grid justify="space-between">
+                <Grid.Col span="content">
+                  <Text ms={10} mt={15}>
+                    {time &&
+                      `Last update: ${new Date(time).toLocaleTimeString("no-NO")}`}
+                  </Text>
+                </Grid.Col>
+                <Grid.Col span="content">
+                  <Button onClick={() => setPage(PAGE.INIT)} m={10}>
+                    Disconnect
+                  </Button>
+                </Grid.Col>
+              </Grid>
+            )}
+          </AppShell.Footer>
+          <AppShell.Main>
+            {page === PAGE.INIT && <InitPanel setPage={setPage} />}
+            {page === PAGE.RACE_VIEW && (
+              <RaceView
+                setPage={setPage}
+                setConnectionState={setConnectionState}
+                setTime={setTime}
+              />
+            )}
+            {page === PAGE.WAITING && (
+              <Center h="100%" w="100%">
+                <Text size="xl">Waiting for car data...</Text>
+              </Center>
+            )}
+          </AppShell.Main>
+        </AppShell>
+      </MantineProvider>
+    </StrictMode>
   );
 };
 

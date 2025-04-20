@@ -35,7 +35,6 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 
 	return (
 		<Grid>
-			{/* Main content area with Twitch and Map */}
 			<Grid.Col span={{ base: 12, md: 6 }}>
 				<Livestream />
 			</Grid.Col>
@@ -57,8 +56,6 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 					)}
 				</AspectRatio>
 			</Grid.Col>
-
-			{/* Temperature Chart */}
 
 			{/* Gauge displays at the bottom */}
 			<Grid.Col span={12}>
