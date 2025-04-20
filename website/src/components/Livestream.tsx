@@ -1,5 +1,5 @@
 import { Alert, AspectRatio, Button, Center, Loader } from "@mantine/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Channel, fetchLiveStreams, LiveStream } from "../utils/youTubeUtils";
 
 // List of channels to check for livestreams
@@ -14,6 +14,7 @@ const Livestream = () => {
    const [currentStreamIndex, setCurrentStreamIndex] = useState<number>(0);
    const [isLoading, setIsLoading] = useState<boolean>(true);
    const [error, setError] = useState<string | null>(null);
+   const hasFetched = useRef(false);
 
    const updateLiveStreams = useCallback(async () => {
       console.log("Fetching livestreams...");
@@ -36,8 +37,12 @@ const Livestream = () => {
       }
    }, []);
 
+   // Trigger the fetch when the component mounts, unless it has already been fetched
    useEffect(() => {
-      updateLiveStreams();
+      if (!hasFetched.current) {
+         hasFetched.current = true;
+         updateLiveStreams();
+      }
    }, [updateLiveStreams]);
 
    const nextStream = () => {

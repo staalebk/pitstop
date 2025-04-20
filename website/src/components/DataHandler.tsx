@@ -16,7 +16,7 @@ const WS_URL =
 		? "ws://192.168.1.110:8888"
 		: "wss://pitstop.driftfun.no:8888";
 
-const RaceView = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
+const DataHandler = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
 	const [carState, setCarState] = useState<CarStateType | undefined>(undefined);
 
 	const { readyState } = useWebSocket(WS_URL, {
@@ -25,12 +25,7 @@ const RaceView = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
 		reconnectInterval: 3000,
 		onMessage: (event) => {
 			const parsedData = JSON.parse(event.data) as IncomingPacket;
-			//console.log("Received: ", parsedData);
-
-			// Simply update with the latest vehicle data
 			setCarState(parsedData.vehicle);
-
-			// Update timestamp for parent component
 			setTime(Date.now());
 		},
 
@@ -68,7 +63,7 @@ const RaceView = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
 	// Show loading state when there's no car data
 	if (!carState) {
 		return (
-			<Center h="100%" w="100%">
+			<Center h="100%" w="100%" mb="60px">
 				<Stack align="center" gap="md">
 					<Loader size="xl" />
 					<Text>{getConnectionStatusMessage()}</Text>
@@ -82,4 +77,4 @@ const RaceView = ({ setPage, setConnectionState, setTime }: RaceViewProps) => {
 	);
 };
 
-export default RaceView;
+export default DataHandler;

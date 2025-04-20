@@ -13,7 +13,6 @@ const MAX_TEMP_HISTORY_POINTS = X_AXIS_DURATION / TEMP_UPDATE_INTERVAL;
 
 interface TemperatureChartProps {
 	carState: CarStateType;
-	height: number;
 }
 
 const generateInitialDataPoints = (numPoints: number): DataPoint[] => {
@@ -27,7 +26,7 @@ const generateInitialDataPoints = (numPoints: number): DataPoint[] => {
 }
 
 
-const TemperatureChart = ({ carState, height }: TemperatureChartProps) => {
+const TemperatureChart = ({ carState }: TemperatureChartProps) => {
 	const currentCarState = useRef<CarStateType>(carState);
 	const temperatureHistory = useRef<DataPoint[]>(generateInitialDataPoints(MAX_TEMP_HISTORY_POINTS));
 	const lastRecordedTimestamp = useRef<number>(0);
@@ -90,7 +89,6 @@ const TemperatureChart = ({ carState, height }: TemperatureChartProps) => {
 			data={chartData}
 			series={temperatureSeries}
 			xAxisKey="timeIndex"
-			height={height}
 			yAxisLabel="°C"
 			xAxisLabel="Time"
 			timeFormatter={formatTimeOffset}

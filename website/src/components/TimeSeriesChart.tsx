@@ -49,7 +49,7 @@ const TimeSeriesChart: React.FC<TimeSeriesChartProps> = ({
 	data,
 	series,
 	xAxisKey,
-	height = 300,
+	height = "100%",
 	width = '100%',
 	timeFormatter,
 	tooltipFormatter,

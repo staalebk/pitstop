@@ -12,7 +12,7 @@ import { StrictMode, useState } from "react";
 import { ReadyState } from "react-use-websocket";
 import { PAGE } from "./commonTypes.ts";
 import InitPanel from "./components/InitPanel.tsx";
-import RaceView from "./components/RaceView.tsx";
+import DataHandler from "./components/DataHandler.tsx";
 import StatusBadge from "./components/StatusBadge.tsx";
 
 const App = () => {
@@ -38,6 +38,21 @@ const App = () => {
               </Grid.Col>
             </Grid>
           </AppShell.Header>
+          <AppShell.Main>
+            {page === PAGE.INIT && <InitPanel setPage={setPage} />}
+            {page === PAGE.RACE_VIEW && (
+              <DataHandler
+                setPage={setPage}
+                setConnectionState={setConnectionState}
+                setTime={setTime}
+              />
+            )}
+            {page === PAGE.WAITING && (
+              <Center h="100%" w="100%">
+                <Text size="xl">Waiting for car data...</Text>
+              </Center>
+            )}
+          </AppShell.Main>
           <AppShell.Footer>
             {page === PAGE.RACE_VIEW && (
               <Grid justify="space-between">
@@ -55,21 +70,6 @@ const App = () => {
               </Grid>
             )}
           </AppShell.Footer>
-          <AppShell.Main>
-            {page === PAGE.INIT && <InitPanel setPage={setPage} />}
-            {page === PAGE.RACE_VIEW && (
-              <RaceView
-                setPage={setPage}
-                setConnectionState={setConnectionState}
-                setTime={setTime}
-              />
-            )}
-            {page === PAGE.WAITING && (
-              <Center h="100%" w="100%">
-                <Text size="xl">Waiting for car data...</Text>
-              </Center>
-            )}
-          </AppShell.Main>
         </AppShell>
       </MantineProvider>
     </StrictMode>

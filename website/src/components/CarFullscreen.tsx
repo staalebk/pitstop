@@ -34,7 +34,7 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 	}
 
 	return (
-		<Grid>
+		<Grid mb="60px">
 			<Grid.Col span={{ base: 12, md: 6 }}>
 				<Livestream />
 			</Grid.Col>
@@ -60,12 +60,12 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 			{/* Gauge displays at the bottom */}
 			<Grid.Col span={12}>
 				<Grid>
-					<Grid.Col span={{ base: 12, sm: 2 }}>
+					<Grid.Col span={{ base: 6, sm: 2 }}>
 						<Center>
 							<SpeedDisplay speed={carState.speed} />
 						</Center>
 					</Grid.Col>
-					<Grid.Col span={{ base: 12, sm: 2 }}>
+					<Grid.Col span={{ base: 6, sm: 2 }}>
 						<Center>
 							<RPMDisplay rpm={carState.rpm} />
 						</Center>
@@ -109,7 +109,9 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 						</Grid>
 					</Grid.Col>
 					<Grid.Col span={{ base: 12, md: 6 }}>
-						<TemperatureChart carState={carState} height={300} />
+						<AspectRatio ratio={3 / 1} w="100%">
+							<TemperatureChart carState={carState} />
+						</AspectRatio>
 					</Grid.Col>
 				</Grid>
 			</Grid.Col>
