@@ -66,8 +66,7 @@ const Livestream = () => {
       return (
          <AspectRatio ratio={16 / 9} w="100%">
             <Alert color="red" variant="outline" title="Error fetching livestreams" w="100%" h="100%">
-               <p>{error}. Will retry in 5 minutes...</p>
-               <p>Checked the following channels:</p>
+               <p>{error}. Checked the following channels:</p>
                <ul>
                   {channels.map((channel) => (
                      <li key={channel.id}>

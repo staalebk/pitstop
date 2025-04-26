@@ -14,15 +14,15 @@ const SpeedDisplay = ({ speed }: { speed: number }) => {
       <Speedometer value={speed} max={220} width={200}>
         <Background />
         <Arc />
-        <Needle />
+        <Needle circleColor="black" />
         <Marks fontSize={15} />
         <Indicator color="white">
           {(value, textProps) => (
             <text
               {...textProps}
-              fontSize={25}
+              fontSize={23}
               fontFamily="Inter"
-              fill="white"
+              fill="#ddd"
               x={200 / 2}
               y={200 / 2 + 70}
               textAnchor="middle"

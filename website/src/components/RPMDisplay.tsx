@@ -15,16 +15,16 @@ const RPMDisplay = ({ rpm }: { rpm: number }) => {
       <Speedometer value={rpm} max={7000} width={200}>
         <Background />
         <Arc />
-        <Needle />
+        <Needle circleColor="black" />
         <DangerPath angle={32} />
         <Marks step={500} fontSize={15} />
         <Indicator color="white">
           {(value, textProps) => (
             <text
               {...textProps}
-              fontSize={25}
+              fontSize={23}
               fontFamily="Inter"
-              fill="white"
+              fill="#ddd"
               x={200 / 2}
               y={200 / 2 + 70}
               textAnchor="middle"

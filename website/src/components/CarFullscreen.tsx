@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { TrackData, detectTrack } from "../utils/trackData.ts";
 import Livestream from "./Livestream.tsx";
 import { useMediaQuery } from "@mantine/hooks";
+import WheelSpinDisplay from "./WheelSpinDisplay.tsx";
 
 type CarFullscreenProps = {
 	carState: CarStateType | undefined;
@@ -112,9 +113,16 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 						</Grid>
 					</Grid.Col>
 					<Grid.Col span={{ base: 12, md: 6 }}>
-						<AspectRatio ratio={tempAspectRatio} w="100%">
-							<TemperatureChart carState={carState} />
-						</AspectRatio>
+						<Grid>
+							<Grid.Col span={12}>
+								<WheelSpinDisplay carState={carState} />
+							</Grid.Col>
+							<Grid.Col span={12}>
+								<AspectRatio ratio={tempAspectRatio} w="100%">
+									<TemperatureChart carState={carState} />
+								</AspectRatio>
+							</Grid.Col>
+						</Grid>
 					</Grid.Col>
 				</Grid>
 			</Grid.Col>

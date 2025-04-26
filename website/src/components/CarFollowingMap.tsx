@@ -66,7 +66,7 @@ const CarFollowingMap = ({ lat, lng, heading }: CarTrackingMapProps) => {
 
 			<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "5px" }}>
 				<Text size="sm">
-					Coordinates: {lat.toFixed(8)}, {lng.toFixed(8)}
+					Coordinates: {lat.toFixed(5)}, {lng.toFixed(5)}
 				</Text>
 				<Text size="sm" fw={500}>
 					Free Driving
