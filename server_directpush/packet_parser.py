@@ -27,6 +27,7 @@ class VehicleData(TypedDict):
     wheel_speed_rl: float
     wheel_speed_rr: float
     fuel_level: float
+    raw_data: bytes
 
 
 class PacketData(TypedDict):
@@ -161,7 +162,8 @@ class PacketParser:
                 "wheel_speed_fr": wheel_speed_fr / 100.0,
                 "wheel_speed_rl": wheel_speed_rl / 100.0,
                 "wheel_speed_rr": wheel_speed_rr / 100.0,
-                "fuel_level": fuel_level / 100.0
+                "fuel_level": fuel_level / 100.0,
+                "raw_data": payload
             }
 
             return timestamp, vehicle_data

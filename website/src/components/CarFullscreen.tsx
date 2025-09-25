@@ -11,6 +11,7 @@ import { TrackData, detectTrack } from "../utils/trackData.ts";
 import Livestream from "./Livestream.tsx";
 import { useMediaQuery } from "@mantine/hooks";
 import WheelSpinDisplay from "./WheelSpinDisplay.tsx";
+import GForceDisplay from "./GForceDisplay.tsx";
 
 type CarFullscreenProps = {
 	carState: CarStateType | undefined;
@@ -114,8 +115,11 @@ const CarFullscreen = ({ carState }: CarFullscreenProps) => {
 					</Grid.Col>
 					<Grid.Col span={{ base: 12, md: 6 }}>
 						<Grid>
-							<Grid.Col span={12}>
+							<Grid.Col span={{ base: 12, md: 6 }}>
 								<WheelSpinDisplay carState={carState} />
+							</Grid.Col>
+							<Grid.Col span={{ base: 12, md: 6 }}>
+								<GForceDisplay carState={carState} />
 							</Grid.Col>
 							<Grid.Col span={12}>
 								<AspectRatio ratio={tempAspectRatio} w="100%">

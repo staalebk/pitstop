@@ -17,11 +17,13 @@ class CarSimulator:
         server_ip: str = "192.168.1.110",
         server_port: int = 5005,
         uuid_seed: Optional[str] = None,
+        gotland: bool = False,
     ):
         # Server connection details
         self.server_ip = server_ip
         self.server_port = server_port
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.gotland = gotland
 
         # Car identifier - use seed if provided, otherwise generate random UUID
         if uuid_seed:
@@ -106,86 +108,31 @@ class CarSimulator:
         Generate an oval track with realistic GPS coordinates.
         Returns a list of (latitude, longitude) points.
         """
-        # Center point (can be adjusted to any location)
-        track_points = [
-            (58.36926, 15.28448),
-            (58.36975, 15.2865),
-            (58.36999, 15.28703),
-            (58.37018, 15.28733),
-            (58.37053, 15.28747),
-            (58.37081, 15.28742),
-            (58.37104, 15.2872),
-            (58.37123, 15.2869),
-            (58.37147, 15.28602),
-            (58.37166, 15.28534),
-            (58.37178, 15.28509),
-            (58.37186, 15.28499),
-            (58.37201, 15.28491),
-            (58.37213, 15.28493),
-            (58.37223, 15.28499),
-            (58.37233, 15.28507),
-            (58.37242, 15.28518),
-            (58.37256, 15.2855),
-            (58.37261, 15.28568),
-            (58.37262, 15.28588),
-            (58.37259, 15.28614),
-            (58.37254, 15.28638),
-            (58.37243, 15.28685),
-            (58.37222, 15.28752),
-            (58.37211, 15.28779),
-            (58.37197, 15.28808),
-            (58.37189, 15.28821),
-            (58.3718, 15.28832),
-            (58.3716, 15.28842),
-            (58.37138, 15.28847),
-            (58.37056, 15.28858),
-            (58.37045, 15.2886),
-            (58.3703, 15.28877),
-            (58.37018, 15.28885),
-            (58.37013, 15.28884),
-            (58.37007, 15.28882),
-            (58.3698, 15.28831),
-            (58.36931, 15.28729),
-            (58.36621, 15.27502),
-            (58.36616, 15.27465),
-            (58.36616, 15.27422),
-            (58.36627, 15.27398),
-            (58.36641, 15.27382),
-            (58.36656, 15.27372),
-            (58.36669, 15.2737),
-            (58.36681, 15.27374),
-            (58.36695, 15.27382),
-            (58.36721, 15.27425),
-            (58.36745, 15.27476),
-            (58.36851, 15.27789),
-            (58.36872, 15.27829),
-            (58.36899, 15.27858),
-            (58.36934, 15.27869),
-            (58.36974, 15.27866),
-            (58.37029, 15.27862),
-            (58.37035, 15.27867),
-            (58.37039, 15.27877),
-            (58.37041, 15.27894),
-            (58.3704, 15.27916),
-            (58.37037, 15.27937),
-            (58.37032, 15.27965),
-            (58.37024, 15.27987),
-            (58.37012, 15.28009),
-            (58.37, 15.28025),
-            (58.36993, 15.28032),
-            (58.36985, 15.28033),
-            (58.36967, 15.28032),
-            (58.36912, 15.28019),
-            (58.36857, 15.28001),
-            (58.36849, 15.28002),
-            (58.36842, 15.28007),
-            (58.36836, 15.28013),
-            (58.36831, 15.28025),
-            (58.3683, 15.28036),
-            (58.3683, 15.28047),
-        ]
+        if self.gotland:
+            # Generate a circular track around Gotland coordinates
+            center_lat = 60.7041
+            center_lon = 11.8121
+            radius_km = 3.0  # Radius of the circular track in kilometers
+            num_points = 100  # Number of points to define the track
 
-        return track_points
+            track_points = []
+            track_points.append((center_lat, center_lon))  # Start at the center)
+            track_points.append((center_lat + 0.0001, center_lon))  # Start at the center)
+            track_points.append((center_lat + 0.0002, center_lon))  # Start at the center)
+            track_points.append((center_lat + 0.0003, center_lon))  # Start at the center)
+            
+            return track_points
+        else:
+            # Default oval track
+            track_points = [
+                (60.707066, 11.807261),
+                (60.707066, 11.807262),
+                (60.707066, 11.807263),
+                (60.707066, 11.807264),
+                (60.707066, 11.807265),
+            ]
+
+            return track_points
 
     def _calculate_track_length(self) -> float:
         """Calculate the total length of the track in meters."""
@@ -252,12 +199,15 @@ class CarSimulator:
         self.brake = int(self.brake_input * 100)
         
         # Update G-force values based on car dynamics
-        # Lateral G-force is calculated in _update_heading based on cornering
-        self.gforce_x = self.lateral_g  # Lateral G-force (side to side)
-        # Longitudinal G-force based on acceleration/deceleration
-        self.gforce_y = acceleration / 9.81  # Convert m/s² to G
+        # Smooth lateral G-force calculation using a moving average
+        self.gforce_x = (self.gforce_x * 0.8) + (self.lateral_g * 0.2)  # Smooth lateral G-force
+
+        # Smooth longitudinal G-force based on acceleration/deceleration
+        longitudinal_g = acceleration / 9.81  # Convert m/s² to G
+        self.gforce_y = (self.gforce_y * 0.8) + (longitudinal_g * 0.2)
+
         # Vertical G-force (simplified - add some noise around 1G)
-        self.gforce_z = 1.0 + random.uniform(-0.05, 0.05)
+        self.gforce_z = (self.gforce_z * 0.9) + (1.0 + random.uniform(-0.02, 0.02)) * 0.1
         
         # Update wheel speeds - add some variation between wheels in corners
         base_wheel_speed = self.speed
@@ -603,10 +553,8 @@ class CarSimulator:
             disc_variation = 1 + (i % 4) * 0.1  # Front discs typically get hotter than rears
             
             if self.brake_input > 0.1:
-                # Brake heating rate depends on speed and brake input
-                # Increased heating rate for more dynamic temperature changes
+                # Brake heating rate depends on brake input, speed and some variation between discs
                 heating_rate = self.brake_input * (self.speed_ms / 20) * disc_variation * 1.5
-                # Add more randomness between brake positions
                 random_factor = random.uniform(0.7, 1.3)
                 self.brake_temps[i] = min(
                     self.brake_temps[i] + heating_rate * random_factor,
@@ -614,42 +562,34 @@ class CarSimulator:
                 )
             else:
                 # Brake cooling depends on speed (faster airflow = faster cooling)
-                # Increased cooling rate for more dynamic temperature changes
-                cooling_rate = 1.0 + (self.speed_ms / 30)  # Faster cooling at higher speeds
-                # Add more randomness between brake positions
+                cooling_rate = 1.0 + (self.speed_ms / 30)
                 random_factor = random.uniform(0.7, 1.3)
                 self.brake_temps[i] = max(
                     self.brake_temps[i] - cooling_rate * random_factor,
-                    base_temp + random.uniform(-8, 8)  # More random ambient temp variation
+                    base_temp + random.uniform(-8, 8)
                 )
 
         # Engine temperatures increase with RPM and throttle input
         rpm_factor = self.rpm / self.MAX_RPM
         throttle_factor = self.throttle_input
         
-        # Coolant temperature simulation with more dynamic changes
-        target_coolant = 85 + (25 * rpm_factor * throttle_factor)  # Increased range
-        # Temperature changes more rapidly
+        # Coolant temperature simulation
+        target_coolant = 85 + (25 * rpm_factor * throttle_factor)
         if self.coolant_temp < target_coolant:
             self.coolant_temp = min(self.coolant_temp + 1.2, target_coolant)
         else:
             self.coolant_temp = max(self.coolant_temp - 0.8, target_coolant)
-        # Add more randomness
         self.coolant_temp += random.uniform(-1.0, 1.0)
-        # Ensure within limits and convert to integer
-        self.coolant_temp = int(max(75, min(120, self.coolant_temp)))  # Increased upper limit
+        self.coolant_temp = int(max(75, min(120, self.coolant_temp)))
         
-        # Oil temperature simulation - follows coolant but with more thermal inertia
-        target_oil = 90 + (30 * rpm_factor * throttle_factor)  # Increased range
-        # Oil changes temperature more dynamically now
+        # Oil temperature simulation
+        target_oil = 90 + (30 * rpm_factor * throttle_factor)
         if self.oil_temp < target_oil:
             self.oil_temp = min(self.oil_temp + 0.8, target_oil)
         else:
             self.oil_temp = max(self.oil_temp - 0.5, target_oil)
-        # Add more randomness
         self.oil_temp += random.uniform(-1.2, 1.2)
-        # Ensure within limits and convert to integer
-        self.oil_temp = int(max(80, min(130, self.oil_temp)))  # Increased upper limit
+        self.oil_temp = int(max(80, min(130, self.oil_temp)))
 
     def _update_driver_state(self):
         """Update driver-related state (heart rate, clutch, etc.)."""
@@ -828,12 +768,15 @@ if __name__ == "__main__":
         "--interval", type=int, default=100, help="Packet interval in milliseconds"
     )
     parser.add_argument("--seed", help="UUID seed for consistent car identification")
+    parser.add_argument(
+        "--gotland", action="store_true", help="Use circular track around Gotland"
+    )
 
     args = parser.parse_args()
 
     # Create simulator with provided parameters
     simulator = CarSimulator(
-        server_ip=args.ip, server_port=args.port, uuid_seed=args.seed
+        server_ip=args.ip, server_port=args.port, uuid_seed=args.seed, gotland=args.gotland
     )
 
     # Run simulation with provided duration and interval

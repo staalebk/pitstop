@@ -1,8 +1,9 @@
 import asyncio
 import logging
 import json
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Optional
 from packet_parser import PacketParser, VehicleData, PacketData
+from database_handler import DatabaseHandler
 
 # --- UDP Server Protocol ---
 class UDPServerProtocol(asyncio.DatagramProtocol):
@@ -29,7 +30,7 @@ class UDPServerProtocol(asyncio.DatagramProtocol):
 
 # --- UDP Handler Class ---
 class UDPHandler:
-    def __init__(self, host, port):
+    def __init__(self, host: str, port: int, db_path: str = "data/telemetry.db"):
         self.host = host
         self.port = port
         self.last_timestamp: Dict[Tuple[str, int], int] = ({})
@@ -37,6 +38,10 @@ class UDPHandler:
         self.websocket_server = None
         self.udp_transport = None
         self.data_packet_count = 0
+        
+        # Initialize database handler
+        self.db_handler = DatabaseHandler(db_path)
+        logging.info("Database handler initialized")
 
     # Method to set WebSocket server instance
     def set_websocket_server(self, ws_server):
@@ -71,6 +76,17 @@ class UDPHandler:
             logging.info("UDP server stopped.")
         else:
             logging.info("UDP server is not running.")
+        
+        # Ensure pending database operations are flushed
+        asyncio.create_task(self._flush_db())
+    
+    async def _flush_db(self):
+        """Flush any pending database operations."""
+        try:
+            await self.db_handler.flush_pending()
+            logging.info("Database operations flushed on server shutdown")
+        except Exception as e:
+            logging.error(f"Error flushing database operations: {e}")
 
     async def process_datagram(self, data: bytes, addr: Tuple[str, int]):
         """Processes a received datagram after basic validation."""
@@ -125,20 +141,50 @@ class UDPHandler:
         timestamp, vehicle_data = parsed_data
         self.last_timestamp[addr] = timestamp
 
+        # Store the complete raw data (including packet type byte)
+        # We prefix with the packet type (0x00) that was removed before parsing
+        vehicle_data["raw_data"] = bytes([0x00]) + payload
+
         self.data_packet_count += 1
         if self.data_packet_count % 250 == 0:
             logging.info(f"Processed {self.data_packet_count} data packets")
 
         # --- Process or Broadcast Data ---
-        # 1. Send data to the WebSocket clients
+        # 1. Send data to the WebSocket clients (excluding raw data)
         if self.websocket_server:
+            # Create a copy of vehicle_data without the raw_data field for WebSocket transmission
+            ws_vehicle_data = {k: v for k, v in vehicle_data.items() if k != 'raw_data'}
+            
             # Create the packet data structure
             full_data: PacketData = {
                 "uuid": self.authenticated_clients[addr],
-                "vehicle": vehicle_data,
+                "vehicle": ws_vehicle_data,
             }
             # Use create_task to avoid blocking datagram processing while broadcasting
             asyncio.create_task(self.websocket_server.broadcast(json.dumps(full_data)))
-        # 2. Insert data into a database (Placeholder)
-        # await self.insert_into_db(vehicle_data)
+            
+        # 2. Insert data into the database (including raw data)
+        try:
+            # Create a task to insert data into the database
+            uuid = self.authenticated_clients.get(addr)
+            asyncio.create_task(self.db_handler.insert_telemetry_data(uuid, addr, vehicle_data))
+        except Exception as e:
+            logging.error(f"Error inserting data into database: {e}")
+            
         logging.debug(f"Successfully processed data packet from {addr} (UUID: {self.authenticated_clients.get(addr, 'N/A')}) with timestamp {timestamp}")
+        
+    async def get_database_stats(self) -> Optional[Dict]:
+        """Get statistics about the database."""
+        try:
+            return await self.db_handler.get_stats()
+        except Exception as e:
+            logging.error(f"Error getting database stats: {e}")
+            return None
+            
+    async def get_latest_telemetry(self, uuid: Optional[str] = None, limit: int = 10):
+        """Get latest telemetry data from database."""
+        try:
+            return await self.db_handler.get_latest_telemetry(uuid, limit)
+        except Exception as e:
+            logging.error(f"Error retrieving latest telemetry: {e}")
+            return []
